@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SDMS — Attendance</title>
+    <link rel="stylesheet" href="css/app.css" />
+  </head>
+  <body>
+    <div class="layout">
+      <header class="topbar">
+        <div>
+          <div class="brand">Attendance</div>
+          <p class="brand-sub">Mark &amp; review records</p>
+        </div>
+        <div class="nav-links">
+          <a class="btn secondary" href="dashboard.html">Dashboard</a>
+          <button class="btn secondary" type="button" id="btn-logout">Logout</button>
+        </div>
+      </header>
+      <p class="error hidden" id="err"></p>
+
+      <div class="card mb-lg">
+        <h2>Mark attendance</h2>
+        <form id="mark-form">
+          <div class="grid cols-2">
+            <div class="form-row">
+              <label>Student ID</label>
+              <input name="student_id" type="number" required />
+            </div>
+            <div class="form-row">
+              <label>Course ID</label>
+              <input name="course_id" type="number" required />
+            </div>
+            <div class="form-row">
+              <label>Date (YYYY-MM-DD)</label>
+              <input id="attendance_date" name="attendance_date" required pattern="\\d{4}-\\d{2}-\\d{2}" />
+            </div>
+            <div class="form-row">
+              <label>Status</label>
+              <select name="status">
+                <option value="present">present</option>
+                <option value="absent">absent</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-row">
+            <label>Notes (optional)</label>
+            <input name="notes" />
+          </div>
+          <button class="btn" type="submit">Save</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h2>Recent records</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Student</th>
+                <th>Course</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+    <script src="/js/api.js"></script>
+    <script>
+      (function () {
+        if (!SDMS.getToken()) {
+          location.href = 'index.html';
+          return;
+        }
+        var role = SDMS.getUser() && SDMS.getUser().role;
+        if (role !== 'admin' && role !== 'teacher') {
+          location.href = 'dashboard.html';
+          return;
+        }
+        document.getElementById('btn-logout').onclick = function () {
+          SDMS.logout();
+        };
+
+        (function setToday() {
+          var d = new Date();
+          var s = d.toISOString().slice(0, 10);
+          document.getElementById('attendance_date').value = s;
+        })();
+
+        async function load() {
+          var err = document.getElementById('err');
+          err.classList.add('hidden');
+          try {
+            var res = await SDMS.api('/api/attendance?page=1&limit=50');
+            var tb = document.getElementById('tbody');
+            tb.innerHTML = '';
+            (res.data || []).forEach(function (a) {
+              var tr = document.createElement('tr');
+              tr.innerHTML =
+                '<td>' +
+                esc(String(a.attendance_date).slice(0, 10)) +
+                '</td><td>' +
+                esc(a.student_name) +
+                '</td><td>' +
+                esc(a.course_code) +
+                '</td><td>' +
+                esc(a.status) +
+                '</td>';
+              tb.appendChild(tr);
+            });
+          } catch (e) {
+            err.textContent = e.message;
+            err.classList.remove('hidden');
+          }
+        }
+        function esc(x) {
+          return x == null ? '' : String(x).replace(/</g, '&lt;');
+        }
+
+        document.getElementById('mark-form').addEventListener('submit', async function (e) {
+          e.preventDefault();
+          var err = document.getElementById('err');
+          err.classList.add('hidden');
+          var fd = new FormData(e.target);
+          var body = {
+            student_id: Number(fd.get('student_id')),
+            course_id: Number(fd.get('course_id')),
+            attendance_date: fd.get('attendance_date'),
+            status: fd.get('status'),
+            notes: fd.get('notes') || undefined,
+          };
+          try {
+            await SDMS.api('/api/attendance', { method: 'POST', body: JSON.stringify(body) });
+            load();
+          } catch (x) {
+            err.textContent = x.message;
+            err.classList.remove('hidden');
+          }
+        });
+        load();
+      })();
+    </script>
+  </body>
+</html>

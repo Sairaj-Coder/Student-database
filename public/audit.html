@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SDMS — Audit log</title>
+    <link rel="stylesheet" href="css/app.css" />
+  </head>
+  <body>
+    <div class="layout">
+      <header class="topbar">
+        <div>
+          <div class="brand">Audit log</div>
+          <p class="brand-sub">Security &amp; compliance trail</p>
+        </div>
+        <div class="nav-links">
+          <a class="btn secondary" href="dashboard.html">Dashboard</a>
+          <button class="btn secondary" type="button" id="btn-logout">Logout</button>
+        </div>
+      </header>
+      <p class="error hidden" id="err"></p>
+
+      <div class="card">
+        <h2>Recent activity</h2>
+        <p class="hint">Immutable trail of sensitive actions (login, CRUD, attendance, marks).</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>When</th>
+                <th>User</th>
+                <th>Action</th>
+                <th>Entity</th>
+              </tr>
+            </thead>
+            <tbody id="tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+    <script src="/js/api.js"></script>
+    <script>
+      (function () {
+        if (!SDMS.getToken()) {
+          location.href = 'index.html';
+          return;
+        }
+        if (SDMS.getUser().role !== 'admin') {
+          location.href = 'dashboard.html';
+          return;
+        }
+        document.getElementById('btn-logout').onclick = function () {
+          SDMS.logout();
+        };
+
+        async function load() {
+          var err = document.getElementById('err');
+          err.classList.add('hidden');
+          try {
+            var res = await SDMS.api('/api/audit?page=1&limit=100');
+            var tb = document.getElementById('tbody');
+            tb.innerHTML = '';
+            (res.data || []).forEach(function (a) {
+              var tr = document.createElement('tr');
+              tr.innerHTML =
+                '<td>' +
+                esc(a.created_at) +
+                '</td><td>' +
+                esc(a.user_email || '—') +
+                '</td><td>' +
+                esc(a.action) +
+                '</td><td>' +
+                esc(a.entity_type + (a.entity_id ? ' #' + a.entity_id : '')) +
+                '</td>';
+              tb.appendChild(tr);
+            });
+          } catch (e) {
+            err.textContent = e.message;
+            err.classList.remove('hidden');
+          }
+        }
+        function esc(x) {
+          return x == null ? '' : String(x).replace(/</g, '&lt;');
+        }
+        load();
+      })();
+    </script>
+  </body>
+</html>

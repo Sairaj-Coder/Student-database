@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SDMS — Dashboard</title>
+    <link rel="stylesheet" href="css/app.css" />
+  </head>
+  <body>
+    <div class="layout">
+      <header class="topbar">
+        <div>
+          <div class="brand">Dashboard</div>
+          <p class="brand-sub">Overview &amp; quick actions</p>
+          <div class="topbar-meta">
+            <span class="pill" id="role-pill">role</span>
+            <span class="hint" id="email-label"></span>
+          </div>
+        </div>
+        <div class="nav-links">
+          <a class="btn secondary" href="students.html" id="link-students">Students</a>
+          <a class="btn secondary" href="courses.html" id="link-courses">Courses</a>
+          <a class="btn secondary" href="teachers.html" id="link-teachers">Teachers</a>
+          <a class="btn secondary" href="attendance.html" id="link-attendance">Attendance</a>
+          <a class="btn secondary" href="marks.html" id="link-marks">Marks</a>
+          <a class="btn secondary" href="audit.html" id="link-audit">Audit</a>
+          <button class="btn secondary" type="button" id="btn-logout">Logout</button>
+        </div>
+      </header>
+
+      <p class="error hidden" id="page-error"></p>
+
+      <section id="panel-admin" class="hidden">
+        <div class="grid cols-3 mb-lg">
+          <div class="card stat-card">
+            <div class="stat-label">Total students</div>
+            <div class="stat" id="adm-students">—</div>
+          </div>
+          <div class="card stat-card">
+            <div class="stat-label">Total courses</div>
+            <div class="stat" id="adm-courses">—</div>
+          </div>
+          <div class="card stat-card">
+            <div class="stat-label">Attendance (overall %)</div>
+            <div class="stat" id="adm-att">—</div>
+          </div>
+        </div>
+        <div class="card">
+          <h2>Exports</h2>
+          <p class="hint">Download all students as CSV (UTF-8).</p>
+          <a class="btn" href="#" id="export-csv">Download students.csv</a>
+        </div>
+      </section>
+
+      <section id="panel-teacher" class="hidden">
+        <div class="card">
+          <h2>Your assigned courses</h2>
+          <p class="hint">Courses where you are the assigned teacher.</p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Code</th>
+                  <th>Title</th>
+                  <th>Attendance %</th>
+                </tr>
+              </thead>
+              <tbody id="teacher-courses-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="panel-student" class="hidden">
+        <div class="grid cols-2 mb-lg">
+          <div class="card stat-card">
+            <div class="stat-label">Average mark %</div>
+            <div class="stat" id="stu-avg">—</div>
+          </div>
+          <div class="card stat-card">
+            <div class="stat-label">Your attendance %</div>
+            <div class="stat" id="stu-att">—</div>
+          </div>
+        </div>
+        <div class="card">
+          <h2>Marks detail</h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Course</th>
+                  <th>Assessment</th>
+                  <th>Score</th>
+                  <th>%</th>
+                  <th>Grade</th>
+                </tr>
+              </thead>
+              <tbody id="student-marks-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </div>
+    <script src="js/api.js"></script>
+    <script>
+      (function () {
+        if (!SDMS.getToken()) {
+          window.location.href = 'index.html';
+          return;
+        }
+        var user = SDMS.getUser();
+        var role = user && user.role;
+        var pillEl = document.getElementById('role-pill');
+        pillEl.textContent = role ? role : '';
+        pillEl.className = role ? 'pill pill--' + role : 'pill';
+        document.getElementById('email-label').textContent = user && user.email ? user.email : '';
+
+        document.getElementById('link-students').classList.toggle('hidden', role !== 'admin' && role !== 'teacher');
+        document.getElementById('link-courses').classList.toggle('hidden', role === null);
+        document.getElementById('link-teachers').classList.toggle('hidden', role !== 'admin');
+        document.getElementById('link-attendance').classList.toggle('hidden', role === 'student');
+        document.getElementById('link-marks').classList.toggle('hidden', role === 'student');
+        document.getElementById('link-audit').classList.toggle('hidden', role !== 'admin');
+
+        document.getElementById('btn-logout').addEventListener('click', function () {
+          SDMS.logout();
+        });
+
+        document.getElementById('export-csv').addEventListener('click', async function (e) {
+          e.preventDefault();
+          try {
+            var res = await fetch('/api/export/students.csv', {
+              headers: { Authorization: 'Bearer ' + (SDMS.getToken() || '') },
+            });
+            if (!res.ok) throw new Error('Export failed');
+            var blob = await res.blob();
+            var url = URL.createObjectURL(blob);
+            var a = document.createElement('a');
+            a.href = url;
+            a.download = 'students.csv';
+            a.click();
+            URL.revokeObjectURL(url);
+          } catch (err) {
+            errEl.textContent = err.message || 'Export failed';
+            errEl.classList.remove('hidden');
+          }
+        });
+
+        var errEl = document.getElementById('page-error');
+
+        async function load() {
+          try {
+            var dash = await SDMS.api('/api/dashboard');
+            var d = dash.data;
+            if (role === 'admin') {
+              document.getElementById('panel-admin').classList.remove('hidden');
+              document.getElementById('adm-students').textContent = d.total_students;
+              document.getElementById('adm-courses').textContent = d.total_courses;
+              document.getElementById('adm-att').textContent = d.attendance_percent_overall + '%';
+            } else if (role === 'teacher') {
+              document.getElementById('panel-teacher').classList.remove('hidden');
+              var body = document.getElementById('teacher-courses-body');
+              body.innerHTML = '';
+              (d.courses || []).forEach(function (c) {
+                var tr = document.createElement('tr');
+                tr.innerHTML =
+                  '<td>' +
+                  escapeHtml(c.code) +
+                  '</td><td>' +
+                  escapeHtml(c.title) +
+                  '</td><td>' +
+                  (c.attendance_present_percent != null ? c.attendance_present_percent + '%' : '—') +
+                  '</td>';
+                body.appendChild(tr);
+              });
+            } else if (role === 'student') {
+              document.getElementById('panel-student').classList.remove('hidden');
+              document.getElementById('stu-avg').textContent = d.marks_average_percent + '%';
+              document.getElementById('stu-att').textContent = d.attendance_percent + '%';
+              var mb = document.getElementById('student-marks-body');
+              mb.innerHTML = '';
+              (d.marks || []).forEach(function (m) {
+                var tr = document.createElement('tr');
+                tr.innerHTML =
+                  '<td>' +
+                  escapeHtml(m.course_code) +
+                  '</td><td>' +
+                  escapeHtml(m.assessment_title) +
+                  '</td><td>' +
+                  m.marks_obtained +
+                  ' / ' +
+                  m.max_marks +
+                  '</td><td>' +
+                  m.percentage +
+                  '</td><td>' +
+                  escapeHtml(m.letter_grade) +
+                  '</td>';
+                mb.appendChild(tr);
+              });
+            }
+          } catch (e) {
+            errEl.textContent = e.message || 'Failed to load dashboard';
+            errEl.classList.remove('hidden');
+          }
+        }
+
+        function escapeHtml(s) {
+          if (!s) return '';
+          return String(s)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+        }
+
+        load();
+      })();
+    </script>
+  </body>
+</html>

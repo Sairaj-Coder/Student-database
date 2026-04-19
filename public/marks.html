@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SDMS — Marks</title>
+    <link rel="stylesheet" href="css/app.css" />
+  </head>
+  <body>
+    <div class="layout">
+      <header class="topbar">
+        <div>
+          <div class="brand">Marks &amp; grades</div>
+          <p class="brand-sub">Scores &amp; letter grades</p>
+        </div>
+        <div class="nav-links">
+          <a class="btn secondary" href="dashboard.html">Dashboard</a>
+          <button class="btn secondary" type="button" id="btn-logout">Logout</button>
+        </div>
+      </header>
+      <p class="error hidden" id="err"></p>
+
+      <div class="card mb-lg">
+        <h2>Add marks</h2>
+        <form id="mark-form">
+          <div class="grid cols-2">
+            <div class="form-row">
+              <label>Student ID</label>
+              <input name="student_id" type="number" required />
+            </div>
+            <div class="form-row">
+              <label>Course ID</label>
+              <input name="course_id" type="number" required />
+            </div>
+            <div class="form-row">
+              <label>Assessment title</label>
+              <input name="assessment_title" required />
+            </div>
+            <div class="form-row">
+              <label>Max marks</label>
+              <input name="max_marks" type="number" step="0.01" required />
+            </div>
+            <div class="form-row">
+              <label>Marks obtained</label>
+              <input name="marks_obtained" type="number" step="0.01" required />
+            </div>
+          </div>
+          <button class="btn" type="submit">Save</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h2>Records</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Student</th>
+                <th>Course</th>
+                <th>Assessment</th>
+                <th>Score</th>
+                <th>%</th>
+                <th>Grade</th>
+              </tr>
+            </thead>
+            <tbody id="tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+    <script src="js/api.js"></script>
+    <script>
+      (function () {
+        if (!SDMS.getToken()) {
+          location.href = 'index.html';
+          return;
+        }
+        var role = SDMS.getUser() && SDMS.getUser().role;
+        if (role !== 'admin' && role !== 'teacher') {
+          location.href = 'dashboard.html';
+          return;
+        }
+        document.getElementById('btn-logout').onclick = function () {
+          SDMS.logout();
+        };
+
+        async function load() {
+          var err = document.getElementById('err');
+          err.classList.add('hidden');
+          try {
+            var res = await SDMS.api('/api/marks?page=1&limit=100');
+            var tb = document.getElementById('tbody');
+            tb.innerHTML = '';
+            (res.data || []).forEach(function (m) {
+              var tr = document.createElement('tr');
+              tr.innerHTML =
+                '<td>' +
+                esc(m.student_name) +
+                '</td><td>' +
+                esc(m.course_code) +
+                '</td><td>' +
+                esc(m.assessment_title) +
+                '</td><td>' +
+                m.marks_obtained +
+                ' / ' +
+                m.max_marks +
+                '</td><td>' +
+                m.percentage +
+                '</td><td>' +
+                esc(m.letter_grade) +
+                '</td>';
+              tb.appendChild(tr);
+            });
+          } catch (e) {
+            err.textContent = e.message;
+            err.classList.remove('hidden');
+          }
+        }
+        function esc(x) {
+          return x == null ? '' : String(x).replace(/</g, '&lt;');
+        }
+
+        document.getElementById('mark-form').addEventListener('submit', async function (e) {
+          e.preventDefault();
+          var err = document.getElementById('err');
+          err.classList.add('hidden');
+          var fd = new FormData(e.target);
+          var body = {
+            student_id: Number(fd.get('student_id')),
+            course_id: Number(fd.get('course_id')),
+            assessment_title: fd.get('assessment_title'),
+            max_marks: Number(fd.get('max_marks')),
+            marks_obtained: Number(fd.get('marks_obtained')),
+          };
+          try {
+            await SDMS.api('/api/marks', { method: 'POST', body: JSON.stringify(body) });
+            e.target.reset();
+            load();
+          } catch (x) {
+            err.textContent = x.message;
+            err.classList.remove('hidden');
+          }
+        });
+        load();
+      })();
+    </script>
+  </body>
+</html>

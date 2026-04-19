@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SDMS — Courses</title>
+    <link rel="stylesheet" href="css/app.css" />
+  </head>
+  <body>
+    <div class="layout">
+      <header class="topbar">
+        <div>
+          <div class="brand">Courses</div>
+          <p class="brand-sub">Catalog &amp; credits</p>
+        </div>
+        <div class="nav-links">
+          <a class="btn secondary" href="dashboard.html">Dashboard</a>
+          <button class="btn secondary" type="button" id="btn-logout">Logout</button>
+        </div>
+      </header>
+      <p class="error hidden" id="err"></p>
+
+      <div id="admin-create" class="card hidden mb-lg">
+        <h2>Create course</h2>
+        <form id="create-form">
+          <div class="grid cols-2">
+            <div class="form-row">
+              <label>Code</label>
+              <input name="code" required />
+            </div>
+            <div class="form-row">
+              <label>Title</label>
+              <input name="title" required />
+            </div>
+            <div class="form-row">
+              <label>Credits</label>
+              <input name="credits" type="number" min="1" value="3" />
+            </div>
+            <div class="form-row">
+              <label>Teacher ID (optional)</label>
+              <input name="teacher_id" type="number" placeholder="teachers.id" />
+            </div>
+          </div>
+          <div class="form-row">
+            <label>Description</label>
+            <textarea name="description"></textarea>
+          </div>
+          <button class="btn" type="submit">Create</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h2>Catalog</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Code</th>
+                <th>Title</th>
+                <th>Teacher</th>
+                <th>Credits</th>
+              </tr>
+            </thead>
+            <tbody id="tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+    <script src="js/api.js"></script>
+    <script>
+      (function () {
+        if (!SDMS.getToken()) {
+          location.href = 'index.html';
+          return;
+        }
+        var role = SDMS.getUser() && SDMS.getUser().role;
+        document.getElementById('btn-logout').onclick = function () {
+          SDMS.logout();
+        };
+        if (role === 'admin') document.getElementById('admin-create').classList.remove('hidden');
+
+        async function load() {
+          var err = document.getElementById('err');
+          err.classList.add('hidden');
+          try {
+            var res = await SDMS.api('/api/courses?page=1&limit=100');
+            var tb = document.getElementById('tbody');
+            tb.innerHTML = '';
+            (res.data || []).forEach(function (c) {
+              var tr = document.createElement('tr');
+              tr.innerHTML =
+                '<td>' +
+                esc(c.code) +
+                '</td><td>' +
+                esc(c.title) +
+                '</td><td>' +
+                esc(c.teacher_name || '—') +
+                '</td><td>' +
+                esc(c.credits) +
+                '</td>';
+              tb.appendChild(tr);
+            });
+          } catch (e) {
+            err.textContent = e.message;
+            err.classList.remove('hidden');
+          }
+        }
+        function esc(x) {
+          return x == null ? '' : String(x).replace(/</g, '&lt;');
+        }
+        document.getElementById('create-form').addEventListener('submit', async function (e) {
+          e.preventDefault();
+          if (SDMS.getUser().role !== 'admin') return;
+          var err = document.getElementById('err');
+          err.classList.add('hidden');
+          var fd = new FormData(e.target);
+          var tid = fd.get('teacher_id');
+          var body = {
+            code: fd.get('code'),
+            title: fd.get('title'),
+            description: fd.get('description') || undefined,
+            credits: fd.get('credits') ? Number(fd.get('credits')) : 3,
+            teacher_id: tid ? Number(tid) : null,
+          };
+          try {
+            await SDMS.api('/api/courses', { method: 'POST', body: JSON.stringify(body) });
+            e.target.reset();
+            load();
+          } catch (x) {
+            err.textContent = x.message;
+            err.classList.remove('hidden');
+          }
+        });
+        load();
+      })();
+    </script>
+  </body>
+</html>

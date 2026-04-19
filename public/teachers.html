@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SDMS — Teachers</title>
+    <link rel="stylesheet" href="css/app.css" />
+  </head>
+  <body>
+    <div class="layout">
+      <header class="topbar">
+        <div>
+          <div class="brand">Teachers</div>
+          <p class="brand-sub">Staff directory</p>
+        </div>
+        <div class="nav-links">
+          <a class="btn secondary" href="dashboard.html">Dashboard</a>
+          <button class="btn secondary" type="button" id="btn-logout">Logout</button>
+        </div>
+      </header>
+      <p class="error hidden" id="err"></p>
+
+      <div class="card mb-lg">
+        <h2>Add teacher</h2>
+        <form id="create-form">
+          <div class="grid cols-2">
+            <div class="form-row">
+              <label>Email</label>
+              <input name="email" type="email" required />
+            </div>
+            <div class="form-row">
+              <label>Password</label>
+              <input name="password" type="password" minlength="8" required />
+            </div>
+            <div class="form-row">
+              <label>Full name</label>
+              <input name="full_name" required />
+            </div>
+            <div class="form-row">
+              <label>Phone</label>
+              <input name="phone" />
+            </div>
+            <div class="form-row">
+              <label>Department</label>
+              <input name="department" />
+            </div>
+          </div>
+          <button class="btn" type="submit">Create</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h2>Staff list</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Email</th>
+                <th>Department</th>
+              </tr>
+            </thead>
+            <tbody id="tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+    <script src="/js/api.js"></script>
+    <script>
+      (function () {
+        if (!SDMS.getToken()) {
+          location.href = 'index.html';
+          return;
+        }
+        if (SDMS.getUser().role !== 'admin') {
+          location.href = 'dashboard.html';
+          return;
+        }
+        document.getElementById('btn-logout').onclick = function () {
+          SDMS.logout();
+        };
+
+        async function load() {
+          var err = document.getElementById('err');
+          err.classList.add('hidden');
+          try {
+            var res = await SDMS.api('/api/teachers?page=1&limit=100');
+            var tb = document.getElementById('tbody');
+            tb.innerHTML = '';
+            (res.data || []).forEach(function (t) {
+              var tr = document.createElement('tr');
+              tr.innerHTML =
+                '<td>' +
+                esc(t.full_name) +
+                '</td><td>' +
+                esc(t.email) +
+                '</td><td>' +
+                esc(t.department) +
+                '</td>';
+              tb.appendChild(tr);
+            });
+          } catch (e) {
+            err.textContent = e.message;
+            err.classList.remove('hidden');
+          }
+        }
+        function esc(x) {
+          return x == null ? '' : String(x).replace(/</g, '&lt;');
+        }
+        document.getElementById('create-form').addEventListener('submit', async function (e) {
+          e.preventDefault();
+          var err = document.getElementById('err');
+          err.classList.add('hidden');
+          var fd = new FormData(e.target);
+          var body = {
+            email: fd.get('email'),
+            password: fd.get('password'),
+            full_name: fd.get('full_name'),
+            phone: fd.get('phone') || undefined,
+            department: fd.get('department') || undefined,
+          };
+          try {
+            await SDMS.api('/api/teachers', { method: 'POST', body: JSON.stringify(body) });
+            e.target.reset();
+            load();
+          } catch (x) {
+            err.textContent = x.message;
+            err.classList.remove('hidden');
+          }
+        });
+        load();
+      })();
+    </script>
+  </body>
+</html>

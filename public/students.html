@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SDMS — Students</title>
+    <link rel="stylesheet" href="css/app.css" />
+  </head>
+  <body>
+    <div class="layout">
+      <header class="topbar">
+        <div>
+          <div class="brand">Students</div>
+          <p class="brand-sub">Directory &amp; enrollment</p>
+        </div>
+        <div class="nav-links">
+          <a class="btn secondary" href="dashboard.html">Dashboard</a>
+          <button class="btn secondary" type="button" id="btn-logout">Logout</button>
+        </div>
+      </header>
+      <p class="error hidden" id="err"></p>
+
+      <div id="admin-create" class="card hidden mb-lg">
+        <h2>Add student</h2>
+        <form id="create-form">
+          <div class="grid cols-2">
+            <div class="form-row">
+              <label>Email</label>
+              <input name="email" type="email" required />
+            </div>
+            <div class="form-row">
+              <label>Password</label>
+              <input name="password" type="password" minlength="8" required />
+            </div>
+            <div class="form-row">
+              <label>Student code</label>
+              <input name="student_code" required />
+            </div>
+            <div class="form-row">
+              <label>Full name</label>
+              <input name="full_name" required />
+            </div>
+            <div class="form-row">
+              <label>Phone</label>
+              <input name="phone" />
+            </div>
+            <div class="form-row">
+              <label>DOB (YYYY-MM-DD)</label>
+              <input name="dob" placeholder="2005-01-15" />
+            </div>
+          </div>
+          <div class="form-row">
+            <label>Address</label>
+            <textarea name="address"></textarea>
+          </div>
+          <button class="btn" type="submit">Create</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h2>Directory</h2>
+        <div class="form-row form-row--inline">
+          <div class="grow">
+            <label>Search</label>
+            <input id="q" placeholder="Name, code, or email" />
+          </div>
+          <button class="btn secondary" type="button" id="btn-search">Search</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Code</th>
+                <th>Name</th>
+                <th>Email</th>
+                <th>Phone</th>
+              </tr>
+            </thead>
+            <tbody id="tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+    <script src="js/api.js"></script>
+    <script>
+      (function () {
+        if (!SDMS.getToken()) {
+          location.href = 'index.html';
+          return;
+        }
+        var role = SDMS.getUser() && SDMS.getUser().role;
+        if (role !== 'admin' && role !== 'teacher') {
+          location.href = 'dashboard.html';
+          return;
+        }
+        document.getElementById('btn-logout').onclick = function () {
+          SDMS.logout();
+        };
+        if (role === 'admin') document.getElementById('admin-create').classList.remove('hidden');
+
+        async function load() {
+          var q = document.getElementById('q').value.trim();
+          var err = document.getElementById('err');
+          err.classList.add('hidden');
+          try {
+            var url = '/api/students?page=1&limit=50' + (q ? '&q=' + encodeURIComponent(q) : '');
+            var res = await SDMS.api(url);
+            var tb = document.getElementById('tbody');
+            tb.innerHTML = '';
+            (res.data || []).forEach(function (s) {
+              var tr = document.createElement('tr');
+              tr.innerHTML =
+                '<td>' +
+                esc(s.student_code) +
+                '</td><td>' +
+                esc(s.full_name) +
+                '</td><td>' +
+                esc(s.email) +
+                '</td><td>' +
+                esc(s.phone) +
+                '</td>';
+              tb.appendChild(tr);
+            });
+          } catch (e) {
+            err.textContent = e.message;
+            err.classList.remove('hidden');
+          }
+        }
+        function esc(x) {
+          return x == null ? '' : String(x).replace(/</g, '&lt;');
+        }
+        document.getElementById('btn-search').onclick = load;
+        document.getElementById('create-form').addEventListener('submit', async function (e) {
+          e.preventDefault();
+          var err = document.getElementById('err');
+          err.classList.add('hidden');
+          var fd = new FormData(e.target);
+          var body = {
+            email: fd.get('email'),
+            password: fd.get('password'),
+            student_code: fd.get('student_code'),
+            full_name: fd.get('full_name'),
+            phone: fd.get('phone') || undefined,
+            dob: fd.get('dob') || undefined,
+            address: fd.get('address') || undefined,
+          };
+          try {
+            await SDMS.api('/api/students', { method: 'POST', body: JSON.stringify(body) });
+            e.target.reset();
+            load();
+          } catch (x) {
+            err.textContent = x.message;
+            err.classList.remove('hidden');
+          }
+        });
+        load();
+      })();
+    </script>
+  </body>
+</html>
